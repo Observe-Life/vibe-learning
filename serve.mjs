@@ -21,9 +21,11 @@ import { HERE, SLUG, embed, renderTopic, codeRev, listTopics, listModels } from 
 // 数据目录和端口：环境变量 VIBE_LEARNING_HOME、VIBE_LEARNING_PORT 可以换（VISUAL_LEARNING_* 是旧名字，也认）
 const ROOT = process.env.VIBE_LEARNING_HOME || process.env.VISUAL_LEARNING_HOME || path.join(os.homedir(), '.vibe-learning');
 const PORT = Number(process.env.VIBE_LEARNING_PORT || process.env.VISUAL_LEARNING_PORT) || 4178;
-const HOST = '127.0.0.1';
+const HOST = process.env.VIBE_LEARNING_HOST || '127.0.0.1';
 const BASE = `http://${HOST}:${PORT}`;
-const ALLOWED_HOSTS = [`${HOST}:${PORT}`, `localhost:${PORT}`];
+const ALLOWED_HOSTS = [`${HOST}:${PORT}`, `localhost:${PORT}`,
+  // 移植（NAS 容器）：从局域网访问时，浏览器带来的 Host 要放行，逗号分隔
+  ...String(process.env.VIBE_LEARNING_EXTRA_HOSTS || '').split(',').map((s) => s.trim()).filter(Boolean)];
 const LOG_FILE = path.join(ROOT, 'server.log');
 const SELF = fileURLToPath(import.meta.url);
 const APP = 'vibe-learning';
@@ -540,8 +542,8 @@ function startAgent({ prompt, cwd, tools, onDelta = () => {}, onStatus = () => {
         if (!over) onStatus(toolStatus(c.name, c.input));
       }
     } else if (o.type === 'result') {
-      if (o.is_error || o.subtype !== 'success') finish({ error: errorCode(o.result ?? o.subtype), message: String(o.result ?? o.subtype ?? '').slice(0, 400), text });
-      else finish({ text: typeof o.result === 'string' && o.result ? o.result : text, model: CLAUDE_MODEL });
+      if (o.is_error || o.subtype !== 'success') finish({ error: o.code || errorCode(o.result ?? o.subtype), message: String(o.result ?? o.subtype ?? '').slice(0, 400), text });
+      else finish({ text: typeof o.result === 'string' && o.result ? o.result : text, model: typeof o.model === 'string' && o.model ? o.model : CLAUDE_MODEL });
     }
   });
   child.on('close', () => {
@@ -562,6 +564,7 @@ function toolStatus(name, input) {
   if (name === 'WebSearch') return '在网上搜「' + cut(i.query) + '」';
   if (name === 'WebFetch') { try { return '在看网页 ' + new URL(i.url).host; } catch { return '在看网页'; } }
   if (name === 'Write' || name === 'Edit') return '在存 ' + base(i.file_path);
+  if (name === 'ModelSwitch') return String(i.note || '换个模型再试'); // 移植（NAS 容器）：垫片额度用完换模型时告诉页面
   return '在查资料';
 }
 

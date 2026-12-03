@@ -1,0 +1,39 @@
+# Vibe Learning（NAS 移植版）部署文件。
+#
+# 用法（在宿主机 /vol1/docker/vibe-learning/ 下）：
+#   1. 把整个仓库复制到 ./app/（不含 .git 也行）
+#   2. cp env.example .env，填 VL_API_KEY（其余按需改）
+#   3. docker compose up -d
+#   4. 浏览器开 http://192.168.31.115:4178/
+#
+# 升级：换 ./app/ 里的代码后 docker compose restart。学习记录在 ./data/，不受影响。
+services:
+  vibe-learning:
+    image: node:26-alpine
+    container_name: vibe-learning
+    restart: unless-stopped
+    ports:
+      - "4178:4178"
+    environment:
+      # 服务绑定 0.0.0.0（容器里必须），放行局域网访问用的 Host 头
+      VIBE_LEARNING_HOME: /data
+      VIBE_LEARNING_HOST: 0.0.0.0
+      VIBE_LEARNING_EXTRA_HOSTS: ${VL_EXTRA_HOSTS:-192.168.31.115:4178}
+      # 大脑垫片：OpenAI 兼容接口 + 模型名单（额度用完自动换下一个）
+      VL_API_BASE: ${VL_API_BASE}
+      VL_API_KEY: ${VL_API_KEY}
+      VL_MODEL_CHAIN: ${VL_MODEL_CHAIN}
+      # 联网（搜索/看网页/调接口）走宿主机 mihomo；NODE_USE_ENV_PROXY 让 Node 的 fetch 认这些变量
+      NODE_USE_ENV_PROXY: "1"
+      HTTPS_PROXY: ${HTTPS_PROXY:-http://172.23.0.1:7890}
+      HTTP_PROXY: ${HTTP_PROXY:-http://172.23.0.1:7890}
+      NO_PROXY: localhost,127.0.0.1
+    volumes:
+      - ./app:/app:ro
+      - ./data:/data
+    command: sh -c "ln -sf /app/brain/claude.sh /usr/local/bin/claude && exec node /app/serve.mjs run"
+    networks: [backend]
+
+networks:
+  backend:
+    external: true
